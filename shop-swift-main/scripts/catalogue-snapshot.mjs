@@ -1,3 +1,5 @@
+import { inlineStorefront } from "./storefront-html.mjs";
+
 // Only public storefront fields belong in the initial JavaScript bundle.
 export function publicProduct(product, origin) {
   const id = product.id || product._id;
@@ -30,9 +32,12 @@ export async function buildCatalogue(origin, request = fetch) {
 
 export function catalogueSnapshotPlugin() {
   let config;
+  let snapshotPromise;
+  const getSnapshot = origin => snapshotPromise ??= buildCatalogue(origin);
   const id = "virtual:catalogue-snapshot";
   return {
     name: "catalogue-snapshot",
+    enforce: "post",
     configResolved(resolved) { config = resolved; },
     resolveId(source) { if (source === id) return `\0${id}`; },
     async load(source) {
@@ -46,9 +51,16 @@ export function catalogueSnapshotPlugin() {
       }
       const url = new URL(origin);
       if (!["http:", "https:"].includes(url.protocol)) throw new Error("Invalid VITE_API_URL");
-      const snapshot = await buildCatalogue(origin);
+      const snapshot = await getSnapshot(origin);
       this.info(`Bundled ${snapshot.products.length} public products for first visits`);
       return `export default ${JSON.stringify(snapshot)};`;
+    },
+    async generateBundle(_options, bundle) {
+      const html = bundle["index.html"];
+      if (!html || html.type !== "asset") throw new Error("Missing storefront HTML");
+      const origin = (config.env.VITE_API_URL || "").trim().replace(/\/+$/, "");
+      const snapshot = origin ? await getSnapshot(origin) : null;
+      html.source = inlineStorefront(String(html.source), snapshot, bundle);
     },
   };
 }

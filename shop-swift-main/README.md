@@ -54,3 +54,22 @@ Deployment order: wait until the Render backend rollout is live and verify its
 catalogue, then rebuild the Vercel frontend. Concurrent rollouts can capture a
 transient empty catalogue during backend initialization. Rebuilding the frontend
 after the backend is ready synchronizes the first-visit snapshot with current data.
+
+
+## Paint before the React bundle
+
+Production HTML includes a read-only storefront with the real deployment catalogue
+(first 24 cards), so names, prices and first images can paint before the React bundle
+or background API requests finish. React replaces this markup when it mounts and
+provides search, cart and account interactions. Non-storefront routes hide the
+preview. The full compiled stylesheet is inlined in HTML to avoid a render-blocking
+CSS request. System fonts replace the external Google Fonts stylesheet; the 84 KB
+logo is served as a 1.3 KB WebP thumbnail, and favicon URLs no longer change per visit.
+
+The browser records First Contentful Paint locally in the HTML element's
+`data-first-contentful-paint-ms` attribute for verification; this sends no telemetry.
+FCP measures first visible content, not completed downloads or app interactivity.
+It cannot guarantee sub-second rendering on every connection or device, especially
+for external product images. The current production catalogue is empty following
+the owner's demo-product removal, so populated-catalogue markup is tested with local
+fixtures rather than recreating demo products in production.

@@ -4,25 +4,10 @@ import "./index.css";
 import "./i18n/index";
 
 // 🌍 language direction
-const savedLang = localStorage.getItem("shopswift_lang") || "fr";
+let savedLang = "fr";
+try { savedLang = localStorage.getItem("shopswift_lang") || "fr"; } catch { /* Storage may be disabled. */ }
 document.documentElement.setAttribute("dir", savedLang === "ar" ? "rtl" : "ltr");
 document.documentElement.setAttribute("lang", savedLang);
-
-// 🔥 FORCE favicon (IMPORTANT FIX CACHE)
-const setFavicon = () => {
-  let link = document.querySelector("link[rel='icon']") as HTMLLinkElement;
-
-  if (!link) {
-    link = document.createElement("link");
-    link.rel = "icon";
-    document.head.appendChild(link);
-  }
-
-  link.type = "image/png";
-  link.href = "/logo.jpg?v=" + Date.now();
-};
-
-setFavicon();
 
 // render app
 createRoot(document.getElementById("root")!).render(<App />);

@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "react-i18next";
 
-import logo from "@/assets/photo_2026-04-11_20-13-59 (2).jpg";
+const logo = "/logo-small.webp";
 
 const Navbar = () => {
   const { totalItems } = useCart();
@@ -30,6 +30,8 @@ const Navbar = () => {
           <img
             src={logo}
             alt="Touch of Art"
+            width={96}
+            height={96}
             className="h-10 w-10 shrink-0 rounded-full object-cover md:h-11 md:w-11"
           />
 
