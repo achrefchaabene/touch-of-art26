@@ -6,7 +6,7 @@ import { toast } from "@/hooks/use-toast";
 import { resolveProductImage } from "@/lib/product-image";
 
 const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:9000").trim().replace(/\/+$/, "");
-const CACHE_KEY = `touch-of-art:products:v2:${API_URL}`;
+const CACHE_KEY = `touch-of-art:products:v3:${API_URL}`;
 
 export interface ProductImportResult {
   created: Product[];
@@ -38,6 +38,20 @@ const getErrorMessage = async (response: Response, fallback: string) => {
   return errorPayload.message || fallback;
 };
 
+
+const warnIfPublicationPending = (response: Response) => {
+  if (response.headers?.get("X-Catalogue-Publication") === "pending") toast({
+    title: "Enregistre, publication en attente",
+    description: "Le catalogue public sera mis a jour automatiquement. Ne renvoyez pas le formulaire.",
+  });
+};
+
+const mutateCatalogue = async (url: string, options: RequestInit): Promise<Response> => {
+  const response = await fetch(url, options);
+  if (response.ok) warnIfPublicationPending(response);
+  return response;
+};
+
 const normalizeProduct = (product: Product): Product => ({
   ...product,
   image: resolveProductImage(product.image),
@@ -45,8 +59,15 @@ const normalizeProduct = (product: Product): Product => ({
 
 export const ProductProvider = ({ children }: { children: ReactNode }) => {
   const [initial] = useState(() => {
-    const snapshot = !window.location.pathname.startsWith("/admin") && catalogueSnapshot?.origin === API_URL
-      ? catalogueSnapshot : null;
+    let liveSnapshot: typeof catalogueSnapshot = null;
+    try {
+      const text = document.getElementById("catalogue-bootstrap")?.textContent;
+      const parsed = text ? JSON.parse(text) : null;
+      if (parsed?.origin === API_URL && Array.isArray(parsed.products)) liveSnapshot = parsed;
+    } catch { /* A missing bootstrap falls back to the deployment catalogue. */ }
+    const candidate = liveSnapshot ?? catalogueSnapshot;
+    const snapshot = !window.location.pathname.startsWith("/admin") && candidate?.origin === API_URL
+      ? candidate : null;
     try {
       const entry = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
       if (entry && Date.now() - entry.savedAt < 300_000 && Array.isArray(entry.products)
@@ -89,7 +110,7 @@ export const ProductProvider = ({ children }: { children: ReactNode }) => {
     const load = async () => {
       try {
         const useEdgeCache = import.meta.env.PROD && !window.location.pathname.startsWith("/admin");
-        const url = useEdgeCache ? "/api/catalog/products?v=2" : `${API_URL}/api/products`;
+        const url = useEdgeCache ? "/api/catalog/products" : `${API_URL}/api/products`;
         try {
           await loadProducts(url, controller.signal);
         } catch (error) {
@@ -124,7 +145,7 @@ export const ProductProvider = ({ children }: { children: ReactNode }) => {
       Object.entries(product).forEach(([key, value]) => formData.append(key, String(value)));
       if (imageFile) formData.append("image", imageFile);
 
-      const res = await fetch(`${API_URL}/api/products`, {
+      const res = await mutateCatalogue(`${API_URL}/api/products`, {
         method: "POST",
         body: formData,
       });
@@ -152,7 +173,7 @@ export const ProductProvider = ({ children }: { children: ReactNode }) => {
       });
       if (imageFile) formData.append("image", imageFile);
 
-      const res = await fetch(`${API_URL}/api/products/${id}`, {
+      const res = await mutateCatalogue(`${API_URL}/api/products/${id}`, {
         method: "PUT",
         body: formData,
       });
@@ -172,7 +193,7 @@ export const ProductProvider = ({ children }: { children: ReactNode }) => {
 
   const deleteProduct = async (id: string) => {
     try {
-      const res = await fetch(`${API_URL}/api/products/${id}`, { method: "DELETE" });
+      const res = await mutateCatalogue(`${API_URL}/api/products/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Impossible de supprimer le produit.");
       setSavedAt(Date.now());
       setProducts((prev) => prev.filter((product) => product.id !== id));
@@ -184,7 +205,7 @@ export const ProductProvider = ({ children }: { children: ReactNode }) => {
 
   const deleteAllProducts = async () => {
     try {
-      const res = await fetch(`${API_URL}/api/products`, { method: "DELETE" });
+      const res = await mutateCatalogue(`${API_URL}/api/products`, { method: "DELETE" });
       if (!res.ok) throw new Error(await getErrorMessage(res, "Impossible de supprimer les produits."));
       setSavedAt(Date.now());
       setProducts([]);
@@ -200,7 +221,7 @@ export const ProductProvider = ({ children }: { children: ReactNode }) => {
     formData.append("file", file);
 
     try {
-      const res = await fetch(`${API_URL}/api/products/import`, { method: "POST", body: formData });
+      const res = await mutateCatalogue(`${API_URL}/api/products/import`, { method: "POST", body: formData });
       if (!res.ok) throw new Error(await getErrorMessage(res, "Impossible d'importer le fichier."));
 
       const result: ProductImportResult = await res.json();
@@ -220,7 +241,7 @@ export const ProductProvider = ({ children }: { children: ReactNode }) => {
 
   const addCategory = async (name: string) => {
     try {
-      const res = await fetch(`${API_URL}/api/categories`, {
+      const res = await mutateCatalogue(`${API_URL}/api/categories`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name }),
@@ -238,7 +259,7 @@ export const ProductProvider = ({ children }: { children: ReactNode }) => {
   const updateCategory = async (oldName: string, newName: string) => {
     if (oldName === "Tous") return;
     try {
-      const res = await fetch(`${API_URL}/api/categories/${encodeURIComponent(oldName)}`, {
+      const res = await mutateCatalogue(`${API_URL}/api/categories/${encodeURIComponent(oldName)}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: newName }),
@@ -260,7 +281,7 @@ export const ProductProvider = ({ children }: { children: ReactNode }) => {
   const deleteCategory = async (name: string) => {
     if (name === "Tous") return;
     try {
-      const res = await fetch(`${API_URL}/api/categories/${encodeURIComponent(name)}`, { method: "DELETE" });
+      const res = await mutateCatalogue(`${API_URL}/api/categories/${encodeURIComponent(name)}`, { method: "DELETE" });
       if (!res.ok) {
         throw new Error(await getErrorMessage(res, "Impossible de supprimer la categorie."));
       }
@@ -273,7 +294,7 @@ export const ProductProvider = ({ children }: { children: ReactNode }) => {
 
   const deleteAllCategories = async () => {
     try {
-      const res = await fetch(`${API_URL}/api/categories`, { method: "DELETE" });
+      const res = await mutateCatalogue(`${API_URL}/api/categories`, { method: "DELETE" });
       if (!res.ok) throw new Error(await getErrorMessage(res, "Impossible de supprimer les categories."));
       setCategories(["Tous"]);
       toast({ title: "Categories supprimees", description: "Toutes les categories ont ete supprimees.", variant: "destructive" });

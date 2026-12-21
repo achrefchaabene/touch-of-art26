@@ -11,9 +11,21 @@ function Grid() {
   const { products, loading } = useProducts();
   return <div>{loading ? "Loading" : products.map(p => p.name).join(",")}</div>;
 }
-beforeEach(() => { localStorage.clear(); snapshot.current = null; window.history.replaceState({}, "", "/"); });
+beforeEach(() => { localStorage.clear(); snapshot.current = null; window.history.replaceState({}, "", "/"); document.getElementById("catalogue-bootstrap")?.remove(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe("catalogue loading", () => {
+  it("uses regenerated HTML data instead of the catalogue compiled at deployment", () => {
+    snapshot.current = { origin: "http://localhost:9000", generatedAt: Date.now() - 1000, products: [{ ...product, name: "Old deployment" }] };
+    const bootstrap = document.createElement("script");
+    bootstrap.id = "catalogue-bootstrap";
+    bootstrap.type = "application/json";
+    bootstrap.textContent = JSON.stringify({ origin: "http://localhost:9000", generatedAt: Date.now(), products: [{ ...product, name: "New admin product" }] });
+    document.head.append(bootstrap);
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    render(<ProductProvider><Grid /></ProductProvider>);
+    expect(screen.getByText("New admin product")).toBeInTheDocument();
+    expect(screen.queryByText("Old deployment")).not.toBeInTheDocument();
+  });
   it("shows products on a first visit even when all API requests remain pending", () => {
     snapshot.current = { origin: "http://localhost:9000", generatedAt: Date.now(), products: [product] };
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
@@ -48,7 +60,7 @@ describe("catalogue loading", () => {
     expect(await screen.findByText("Tableau")).toBeInTheDocument();
   });
   it("shows the saved catalogue immediately and replaces it after refresh", async () => {
-    localStorage.setItem("touch-of-art:products:v2:http://localhost:9000", JSON.stringify({ savedAt: Date.now(), products: [product] }));
+    localStorage.setItem("touch-of-art:products:v3:http://localhost:9000", JSON.stringify({ savedAt: Date.now(), products: [product] }));
     let resolveProducts: (value: unknown) => void;
     vi.stubGlobal("fetch", vi.fn((url: string) => url.endsWith("/products")
       ? new Promise(resolve => { resolveProducts = resolve; }) : Promise.resolve(response([]))));
