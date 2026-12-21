@@ -6,7 +6,7 @@ import { toast } from "@/hooks/use-toast";
 import { resolveProductImage } from "@/lib/product-image";
 
 const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:9000").trim().replace(/\/+$/, "");
-const CACHE_KEY = `touch-of-art:products:v1:${API_URL}`;
+const CACHE_KEY = `touch-of-art:products:v2:${API_URL}`;
 
 export interface ProductImportResult {
   created: Product[];
@@ -89,7 +89,7 @@ export const ProductProvider = ({ children }: { children: ReactNode }) => {
     const load = async () => {
       try {
         const useEdgeCache = import.meta.env.PROD && !window.location.pathname.startsWith("/admin");
-        const url = useEdgeCache ? "/api/catalog/products" : `${API_URL}/api/products`;
+        const url = useEdgeCache ? "/api/catalog/products?v=2" : `${API_URL}/api/products`;
         try {
           await loadProducts(url, controller.signal);
         } catch (error) {

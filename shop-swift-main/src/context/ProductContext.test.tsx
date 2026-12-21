@@ -48,7 +48,7 @@ describe("catalogue loading", () => {
     expect(await screen.findByText("Tableau")).toBeInTheDocument();
   });
   it("shows the saved catalogue immediately and replaces it after refresh", async () => {
-    localStorage.setItem("touch-of-art:products:v1:http://localhost:9000", JSON.stringify({ savedAt: Date.now(), products: [product] }));
+    localStorage.setItem("touch-of-art:products:v2:http://localhost:9000", JSON.stringify({ savedAt: Date.now(), products: [product] }));
     let resolveProducts: (value: unknown) => void;
     vi.stubGlobal("fetch", vi.fn((url: string) => url.endsWith("/products")
       ? new Promise(resolve => { resolveProducts = resolve; }) : Promise.resolve(response([]))));
