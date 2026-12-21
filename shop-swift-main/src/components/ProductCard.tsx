@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { getPlaceholderImage, resolveProductImage } from "@/lib/product-image";
 
-const ProductCard = ({ product, highlighted = false }: { product: Product; highlighted?: boolean }) => {
+const ProductCard = ({ product, highlighted = false, priority = false }: { product: Product; highlighted?: boolean; priority?: boolean }) => {
   const { addItem } = useCart();
 
   return (
@@ -31,7 +31,8 @@ const ProductCard = ({ product, highlighted = false }: { product: Product; highl
             src={resolveProductImage(product.image)}
             alt={product.name}
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-            loading="lazy"
+            loading={priority ? "eager" : "lazy"}
+            decoding="async"
             onError={(e) => {
               const t = e.currentTarget;
               const placeholder = new URL(getPlaceholderImage(), window.location.origin).toString();
