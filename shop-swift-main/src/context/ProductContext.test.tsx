@@ -2,6 +2,8 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProductProvider, useProducts } from "./ProductContext";
 
+const snapshot = vi.hoisted(() => ({ current: null as null | { origin: string; generatedAt: number; products: unknown[] } }));
+vi.mock("virtual:catalogue-snapshot", () => ({ get default() { return snapshot.current; } }));
 vi.mock("@/hooks/use-toast", () => ({ toast: vi.fn() }));
 const product = { id: "1", name: "Tableau", image: "", price: 20, category: "Art", stock: 2 };
 const response = (value: unknown) => ({ ok: true, json: async () => value });
@@ -9,9 +11,36 @@ function Grid() {
   const { products, loading } = useProducts();
   return <div>{loading ? "Loading" : products.map(p => p.name).join(",")}</div>;
 }
-beforeEach(() => { localStorage.clear(); });
+beforeEach(() => { localStorage.clear(); snapshot.current = null; window.history.replaceState({}, "", "/"); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe("catalogue loading", () => {
+  it("shows products on a first visit even when all API requests remain pending", () => {
+    snapshot.current = { origin: "http://localhost:9000", generatedAt: Date.now(), products: [product] };
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    render(<ProductProvider><Grid /></ProductProvider>);
+    expect(screen.getByText("Tableau")).toBeInTheDocument();
+    expect(screen.queryByText("Loading")).not.toBeInTheDocument();
+  });
+  it("replaces the deployment catalogue with fresh server data, including deletions", async () => {
+    snapshot.current = { origin: "http://localhost:9000", generatedAt: Date.now(), products: [product] };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response([])));
+    render(<ProductProvider><Grid /></ProductProvider>);
+    expect(screen.getByText("Tableau")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Tableau")).not.toBeInTheDocument());
+  });
+  it("does not use a deployment snapshot for the admin catalogue", () => {
+    window.history.replaceState({}, "", "/admin");
+    snapshot.current = { origin: "http://localhost:9000", generatedAt: Date.now(), products: [product] };
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    render(<ProductProvider><Grid /></ProductProvider>);
+    expect(screen.getByText("Loading")).toBeInTheDocument();
+  });
+  it("ignores snapshots built for a different backend", () => {
+    snapshot.current = { origin: "https://other.example", generatedAt: Date.now(), products: [product] };
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    render(<ProductProvider><Grid /></ProductProvider>);
+    expect(screen.getByText("Loading")).toBeInTheDocument();
+  });
   it("displays products without waiting for categories", async () => {
     vi.stubGlobal("fetch", vi.fn((url: string) => url.endsWith("/products")
       ? Promise.resolve(response([product])) : new Promise(() => {})));
