@@ -15,8 +15,8 @@ The browser also restores a catalogue saved within the last five minutes and
 refreshes it in the background. Prices/stock shown from cache can be temporarily
 outdated; checkout must validate current stock/prices on the backend.
 
-A new region with an empty edge cache still waits for the backend. If the backend
-sleeps, use an always-on backend plan to avoid that first-request cold start.
+An empty edge cache can delay the background refresh, while the deployment snapshot
+below handles the initial display. Use an always-on backend to avoid API cold starts.
 Verify a Preview deployment before merging: check `/api/catalog/products` returns
 JSON, then compare repeated requests using the `x-vercel-cache` response header.
 The repository homepage points to `touch-of-art26.vercel.app`; verify that the
@@ -49,3 +49,8 @@ login and checkout. This change does not alter the hosting plan or incur charges
 Validation: `npm test`, `npx tsc --noEmit -p tsconfig.app.json`, and
 `VITE_API_URL=<backend-origin> npm run build`; backend:
 `node --test test/catalogue.test.js`.
+
+Deployment order: wait until the Render backend rollout is live and verify its
+catalogue, then rebuild the Vercel frontend. Concurrent rollouts can capture a
+transient empty catalogue during backend initialization. Rebuilding the frontend
+after the backend is ready synchronizes the first-visit snapshot with current data.
