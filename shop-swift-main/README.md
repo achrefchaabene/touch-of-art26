@@ -22,3 +22,30 @@ JSON, then compare repeated requests using the `x-vercel-cache` response header.
 The repository homepage points to `touch-of-art26.vercel.app`; verify that the
 separately supplied `touch-of-art25.vercel.app` is connected to this repository
 before expecting these changes there.
+
+
+## First visit without an API wait
+
+Production Vite builds fetch the real catalogue from `VITE_API_URL` and embed its
+public storefront fields in a virtual module. No generated product data is committed.
+New visitors render this snapshot immediately after JavaScript loads, even while
+all API requests are pending. Background refresh replaces it, including empty lists
+and deletions. A newer browser cache takes precedence; admin pages skip the snapshot.
+The original fetch timestamp is preserved so merely opening the page does not renew
+an old cache. Relative upload images become absolute backend URLs at build time.
+
+The snapshot represents the last deployment, not a guarantee of current inventory.
+Redeploy after major catalogue changes to update the initial display; live API
+refresh still updates it at runtime. A configured backend failure fails the build
+instead of deploying an empty catalogue. A cold backend can take up to two minutes
+to answer during the build. Vercel builds require `VITE_API_URL`.
+
+Backend changes defer PDF/OCR/Excel/image-processing imports until those features
+are used and use lean MongoDB reads for catalogue lists while preserving string ids.
+These reduce application work; they cannot override Render Free service suspension.
+Use an always-on Render instance to remove hosting spin-up delays for live API calls,
+login and checkout. This change does not alter the hosting plan or incur charges.
+
+Validation: `npm test`, `npx tsc --noEmit -p tsconfig.app.json`, and
+`VITE_API_URL=<backend-origin> npm run build`; backend:
+`node --test test/catalogue.test.js`.

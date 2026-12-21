@@ -1,7 +1,6 @@
 // routes/productRoutes.js
 import express from "express";
 import multer from "multer";
-import XLSX from "xlsx";
 import Product from "../models/Product.js";
 import Category from "../models/Category.js";
 import { deleteStoredImage, storeUploadedImage } from "../services/imageStorage.js";
@@ -169,8 +168,9 @@ router.get("/", async (req, res) => {
     }
 
     const query = filters.length === 0 ? {} : filters.length === 1 ? filters[0] : { $and: filters };
-    const products = await Product.find(query).sort({ _id: -1 });
-    res.json(products);
+    const products = await Product.find(query).sort({ _id: -1 }).lean();
+    // lean() avoids building Mongoose documents for this read-only catalogue.
+    res.json(products.map(product => ({ ...product, id: product._id.toString() })));
   } catch (err) {
     handleProductError(res, err);
   }
@@ -194,6 +194,7 @@ router.post("/import", spreadsheetUpload.single("file"), async (req, res) => {
   }
 
   try {
+    const { default: XLSX } = await import("xlsx");
     const workbook = XLSX.read(req.file.buffer, { type: "buffer" });
     const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
     if (!firstSheet) {
@@ -205,7 +206,7 @@ router.post("/import", spreadsheetUpload.single("file"), async (req, res) => {
       return res.status(400).json({ message: "Le fichier ne contient aucun produit." });
     }
     if (rows.length > 1000) {
-      return res.status(400).json({ message: "Import limité à 1 000 produits par fichier." });
+      return res.status(400).json({ message: "Import limitÃ© Ã  1 000 produits par fichier." });
     }
 
     const created = [];

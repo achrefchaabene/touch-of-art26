@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
+import catalogueSnapshot from "virtual:catalogue-snapshot";
 import type { Product } from "@/types";
 import { toast } from "@/hooks/use-toast";
 import { resolveProductImage } from "@/lib/product-image";
@@ -43,24 +44,29 @@ const normalizeProduct = (product: Product): Product => ({
 });
 
 export const ProductProvider = ({ children }: { children: ReactNode }) => {
-  const [cached] = useState(() => {
+  const [initial] = useState(() => {
+    const snapshot = !window.location.pathname.startsWith("/admin") && catalogueSnapshot?.origin === API_URL
+      ? catalogueSnapshot : null;
     try {
       const entry = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
-      return entry && Date.now() - entry.savedAt < 300_000 && Array.isArray(entry.products)
-        ? entry.products as Product[] : null;
-    } catch { return null; }
+      if (entry && Date.now() - entry.savedAt < 300_000 && Array.isArray(entry.products)
+          && entry.savedAt > (snapshot?.generatedAt ?? 0)) {
+        return { products: entry.products as Product[], savedAt: entry.savedAt as number };
+      }
+    } catch { /* Fall back to the catalogue bundled at deployment. */ }
+    return snapshot ? { products: snapshot.products, savedAt: snapshot.generatedAt } : null;
   });
-  const [products, setProducts] = useState<Product[]>(() => cached?.map(normalizeProduct) ?? []);
-  const [categories, setCategories] = useState<string[]>(["Tous"]);
-  const [hasLoaded, setHasLoaded] = useState(cached !== null);
-  const [loading, setLoading] = useState(cached === null);
+  const [products, setProducts] = useState<Product[]>(() => initial?.products.map(normalizeProduct) ?? []);
+  const [categories, setCategories] = useState<string[]>(() => ["Tous", ...new Set((initial?.products ?? []).map(p => p.category).filter(Boolean))]);
+  const [savedAt, setSavedAt] = useState(initial?.savedAt ?? 0);
+  const [loading, setLoading] = useState(initial === null);
 
   useEffect(() => {
-    if (!hasLoaded) return;
+    if (!savedAt) return;
     try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), products }));
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt, products }));
     } catch { /* Storage can be unavailable or full. */ }
-  }, [products, hasLoaded]);
+  }, [products, savedAt]);
 
   const loadProducts = async (url: string, signal?: AbortSignal) => {
     const res = await fetch(url, { signal });
@@ -68,7 +74,7 @@ export const ProductProvider = ({ children }: { children: ReactNode }) => {
     const prods: Product[] = await res.json();
     if (!Array.isArray(prods)) throw new Error("Catalogue invalide.");
     setProducts(prods.map(normalizeProduct));
-    setHasLoaded(true);
+    setSavedAt(Date.now());
   };
 
   const refreshProducts = async () => {
@@ -128,6 +134,7 @@ export const ProductProvider = ({ children }: { children: ReactNode }) => {
       }
 
       const newProduct: Product = await res.json();
+      setSavedAt(Date.now());
       setProducts((prev) => [normalizeProduct(newProduct), ...prev]);
       toast({ title: "Produit cree", description: `${product.name} a ete ajoute.` });
     } catch (err: any) {
@@ -155,6 +162,7 @@ export const ProductProvider = ({ children }: { children: ReactNode }) => {
       }
 
       const updated: Product = await res.json();
+      setSavedAt(Date.now());
       setProducts((prev) => prev.map((product) => (product.id === id ? normalizeProduct(updated) : product)));
       toast({ title: "Produit modifie", description: "Les modifications ont ete enregistrees." });
     } catch (err: any) {
@@ -166,6 +174,7 @@ export const ProductProvider = ({ children }: { children: ReactNode }) => {
     try {
       const res = await fetch(`${API_URL}/api/products/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Impossible de supprimer le produit.");
+      setSavedAt(Date.now());
       setProducts((prev) => prev.filter((product) => product.id !== id));
       toast({ title: "Produit supprime", variant: "destructive" });
     } catch (err: any) {
@@ -177,6 +186,7 @@ export const ProductProvider = ({ children }: { children: ReactNode }) => {
     try {
       const res = await fetch(`${API_URL}/api/products`, { method: "DELETE" });
       if (!res.ok) throw new Error(await getErrorMessage(res, "Impossible de supprimer les produits."));
+      setSavedAt(Date.now());
       setProducts([]);
       toast({ title: "Produits supprimes", description: "Tous les produits ont ete supprimes.", variant: "destructive" });
     } catch (err: any) {
@@ -194,6 +204,7 @@ export const ProductProvider = ({ children }: { children: ReactNode }) => {
       if (!res.ok) throw new Error(await getErrorMessage(res, "Impossible d'importer le fichier."));
 
       const result: ProductImportResult = await res.json();
+      setSavedAt(Date.now());
       setProducts((prev) => [...result.created.map(normalizeProduct), ...prev]);
       setCategories((prev) => [...new Set([...prev, ...result.categories])]);
       toast({
@@ -236,6 +247,7 @@ export const ProductProvider = ({ children }: { children: ReactNode }) => {
         throw new Error(await getErrorMessage(res, "Impossible de renommer la categorie."));
       }
       setCategories((prev) => prev.map((category) => (category === oldName ? newName : category)));
+      setSavedAt(Date.now());
       setProducts((prev) =>
         prev.map((product) => (product.category === oldName ? { ...product, category: newName } : product)),
       );

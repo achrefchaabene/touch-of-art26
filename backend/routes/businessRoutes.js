@@ -1,8 +1,5 @@
 import express from "express";
-import XLSX from "xlsx";
 import multer from "multer";
-import { PDFParse } from "pdf-parse";
-import Tesseract from "tesseract.js";
 import BusinessProfile from "../models/BusinessProfile.js";
 
 const router = express.Router();
@@ -34,9 +31,9 @@ const extractFieldsFromText = (text) => {
   const vat = compact.match(/(?:taux\s*)?(?:tva|vat)\s*[:\-]?\s*(\d+(?:[,.]\d+)?)\s*%/i)?.[1];
   const currency = compact.match(/\b(TND|DT|EUR|USD)\b/i)?.[1]?.toUpperCase();
   return {
-    name: find(["raison sociale", "nom (?:de )?(?:la )?(?:societe|société|entreprise)"]),
+    name: find(["raison sociale", "nom (?:de )?(?:la )?(?:societe|sociÃ©tÃ©|entreprise)"]),
     address: find(["adresse"]),
-    phone: find(["t(?:élé|e)phone", "tel"]),
+    phone: find(["t(?:Ã©lÃ©|e)phone", "tel"]),
     email: compact.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] ?? "",
     taxId: find(["matricule fiscal", "identifiant fiscal", "tax id", "mf"]),
     vatRate: vat ? Number(vat.replace(",", ".")) : undefined,
@@ -65,6 +62,7 @@ router.post("/profile/import", upload.single("file"), async (req, res) => {
     let extracted = {};
 
     if (["xlsx", "xls", "csv"].includes(extension)) {
+      const { default: XLSX } = await import("xlsx");
       const book = XLSX.read(req.file.buffer, { type: "buffer" });
       const sheet = book.Sheets[book.SheetNames[0]];
       const source = XLSX.utils.sheet_to_json(sheet, { defval: "", raw: false })[0] ?? {};
@@ -76,6 +74,7 @@ router.post("/profile/import", upload.single("file"), async (req, res) => {
     } else {
       let text = "";
       if (extension === "pdf") {
+        const { PDFParse } = await import("pdf-parse");
         const parser = new PDFParse({ data: req.file.buffer });
         try {
           text = (await parser.getText()).text;
@@ -83,10 +82,14 @@ router.post("/profile/import", upload.single("file"), async (req, res) => {
           if (!text.trim()) {
             const screenshots = await parser.getScreenshot({ first: 1, imageDataUrl: false });
             const firstPage = screenshots.pages?.[0]?.data;
-            if (firstPage) text = (await Tesseract.recognize(firstPage, "fra+eng", { logger: () => {} })).data.text;
+            if (firstPage) {
+              const { default: Tesseract } = await import("tesseract.js");
+              text = (await Tesseract.recognize(firstPage, "fra+eng", { logger: () => {} })).data.text;
+            }
           }
         } finally { await parser.destroy(); }
       } else {
+        const { default: Tesseract } = await import("tesseract.js");
         const result = await Tesseract.recognize(req.file.buffer, "fra+eng", { logger: () => {} });
         text = result.data.text;
       }

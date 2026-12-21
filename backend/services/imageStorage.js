@@ -2,7 +2,6 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { v2 as cloudinary } from "cloudinary";
-import sharp from "sharp";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -31,6 +30,7 @@ const optimizeImage = async (file) => {
   if (!file?.buffer) return file;
 
   try {
+    const { default: sharp } = await import("sharp");
     const source = sharp(file.buffer, { failOn: "none", animated: true }).rotate();
     const metadata = await source.metadata();
     const format = (metadata.format || "").toLowerCase();
