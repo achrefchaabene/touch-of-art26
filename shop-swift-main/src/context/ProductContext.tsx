@@ -4,7 +4,8 @@ import type { Product } from "@/types";
 import { toast } from "@/hooks/use-toast";
 import { resolveProductImage } from "@/lib/product-image";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:9000";
+const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:9000").trim().replace(/\/+$/, "");
+const CACHE_KEY = `touch-of-art:products:v1:${API_URL}`;
 
 export interface ProductImportResult {
   created: Product[];
@@ -42,43 +43,73 @@ const normalizeProduct = (product: Product): Product => ({
 });
 
 export const ProductProvider = ({ children }: { children: ReactNode }) => {
-  const [products, setProducts] = useState<Product[]>([]);
+  const [cached] = useState(() => {
+    try {
+      const entry = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+      return entry && Date.now() - entry.savedAt < 300_000 && Array.isArray(entry.products)
+        ? entry.products as Product[] : null;
+    } catch { return null; }
+  });
+  const [products, setProducts] = useState<Product[]>(() => cached?.map(normalizeProduct) ?? []);
   const [categories, setCategories] = useState<string[]>(["Tous"]);
-  const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(cached !== null);
+  const [loading, setLoading] = useState(cached === null);
+
+  useEffect(() => {
+    if (!hasLoaded) return;
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt: Date.now(), products }));
+    } catch { /* Storage can be unavailable or full. */ }
+  }, [products, hasLoaded]);
+
+  const loadProducts = async (url: string, signal?: AbortSignal) => {
+    const res = await fetch(url, { signal });
+    if (!res.ok) throw new Error("Impossible de charger les produits.");
+    const prods: Product[] = await res.json();
+    if (!Array.isArray(prods)) throw new Error("Catalogue invalide.");
+    setProducts(prods.map(normalizeProduct));
+    setHasLoaded(true);
+  };
 
   const refreshProducts = async () => {
     try {
-      const res = await fetch(`${API_URL}/api/products`);
-      const prods: Product[] = await res.json();
-      setProducts(prods.map(normalizeProduct));
-    } catch {
-      // silence
-    }
+      // Explicit refreshes after stock changes must bypass the public edge cache.
+      await loadProducts(`${API_URL}/api/products`);
+    } catch { /* Keep the currently displayed catalogue. */ }
   };
 
   useEffect(() => {
+    const controller = new AbortController();
     const load = async () => {
       try {
-        const [prodRes, catRes] = await Promise.all([
-          fetch(`${API_URL}/api/products`),
-          fetch(`${API_URL}/api/categories`),
-        ]);
-        const prods: Product[] = await prodRes.json();
-        const cats: string[] = await catRes.json();
-        setProducts(prods.map(normalizeProduct));
-        setCategories(["Tous", ...cats]);
+        const useEdgeCache = import.meta.env.PROD && !window.location.pathname.startsWith("/admin");
+        const url = useEdgeCache ? "/api/catalog/products" : `${API_URL}/api/products`;
+        try {
+          await loadProducts(url, controller.signal);
+        } catch (error) {
+          if (controller.signal.aborted || !useEdgeCache) throw error;
+          await loadProducts(`${API_URL}/api/products`, controller.signal);
+        }
       } catch {
-        toast({
+        if (!controller.signal.aborted) toast({
           title: "Erreur",
           description: "Impossible de charger les produits.",
           variant: "destructive",
         });
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
-
-    load();
+    void load();
+    // Category latency or failure must never block the product grid.
+    fetch(`${API_URL}/api/categories`, { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Categories indisponibles");
+        const cats = await res.json();
+        if (Array.isArray(cats)) setCategories(["Tous", ...cats]);
+      })
+      .catch(() => {});
+    return () => controller.abort();
   }, []);
 
   const addProduct = async (product: Omit<Product, "id">, imageFile?: File | null) => {
