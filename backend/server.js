@@ -17,8 +17,6 @@ import purchaseRoutes from "./routes/purchaseRoutes.js";
 import documentRoutes from "./routes/documentRoutes.js";
 
 import User from "./models/User.js";
-import Product from "./models/Product.js";
-import Category from "./models/Category.js";
 
 dotenv.config();
 
@@ -85,42 +83,6 @@ app.get("/api/health", (_req, res) => {
   res.json({ ok: true });
 });
 
-const seedProducts = async () => {
-  const count = await Product.countDocuments();
-  if (count > 0) return;
-
-  const categories = ["Accessoires", "Montres", "Chaussures", "Vetements"];
-
-  for (const name of categories) {
-    await Category.findOneAndUpdate({ name }, { name }, { upsert: true });
-  }
-
-  await Product.insertMany([
-    {
-      name: "Sac en cuir Artisan",
-      barcode: "TOA-ACC-0001",
-      description: "Sac a main en cuir veritable",
-      price: 189.99,
-      image: "https://images.unsplash.com/photo-1548036328-c9fa89d128fa",
-      category: "Accessoires",
-      stock: 15,
-      rating: 4.8,
-    },
-    {
-      name: "Montre Classique Noir",
-      barcode: "TOA-WAT-0001",
-      description: "Montre elegante",
-      price: 249.99,
-      image: "https://images.unsplash.com/photo-1524592094714-0f0654e20314",
-      category: "Montres",
-      stock: 8,
-      rating: 4.9,
-    },
-  ]);
-
-  console.log("Produits ajoutes");
-};
-
 const seedAdmin = async () => {
   const email = process.env.ADMIN_EMAIL;
   const password = process.env.ADMIN_PASSWORD;
@@ -150,7 +112,6 @@ mongoose
   .connect(process.env.MONGO_URI)
   .then(async () => {
     console.log("MongoDB connected");
-    await seedProducts();
     await seedAdmin();
   })
   .catch((err) => {
