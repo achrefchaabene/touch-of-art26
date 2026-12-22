@@ -33,7 +33,7 @@ try {
 } catch {}
 `;
 
-export function inlineStorefront(html, snapshot, bundle) {
+export function inlineStorefront(html, snapshot, bundle, live = false) {
   let css = "";
   html = html.replace(/<link\b[^>]*rel="stylesheet"[^>]*>/g, tag => {
     const href = tag.match(/href="([^"]+)"/)?.[1]?.replace(/^\//, "");
@@ -43,5 +43,7 @@ export function inlineStorefront(html, snapshot, bundle) {
     return "";
   });
   html = html.replace('</head>', `<style data-storefront-css>${css.replace(/<\/style/gi, "<\\/style")}html.app-route #storefront-preview{display:none}</style><script>${firstPaintScript}</script></head>`);
-  return html.replace('<div id="root"></div>', `<div id="root">${renderStorefront(snapshot)}</div>`);
+  const content = live ? "<!--LIVE-CATALOGUE-->" : renderStorefront(snapshot);
+  return html.replace('<div id="root"></div>', `<div id="root">${content}</div>`)
+    .replace('</body>', `${live ? "<!--CATALOGUE-BOOTSTRAP-->" : ""}</body>`);
 }

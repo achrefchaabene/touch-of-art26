@@ -17,6 +17,7 @@ import purchaseRoutes from "./routes/purchaseRoutes.js";
 import documentRoutes from "./routes/documentRoutes.js";
 
 import User from "./models/User.js";
+import { createCataloguePublisher, cataloguePublicationMiddleware } from "./services/cataloguePublisher.js";
 
 dotenv.config();
 
@@ -58,11 +59,16 @@ app.use(
 
       callback(new Error(`CORS origin not allowed: ${origin}`));
     },
+    exposedHeaders: ["X-Catalogue-Publication"],
     credentials: true,
   })
 );
 
 app.use(express.json());
+const cataloguePublisher = createCataloguePublisher({
+  getConfig: () => ({ origin: process.env.PUBLIC_STOREFRONT_URL, secret: process.env.CATALOGUE_REVALIDATE_TOKEN }),
+});
+app.use("/api", cataloguePublicationMiddleware(cataloguePublisher));
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -113,6 +119,10 @@ mongoose
   .then(async () => {
     console.log("MongoDB connected");
     await seedAdmin();
+    // Also refresh after a restart, including edits made outside this process.
+    void cataloguePublisher.publish();
+    const retryTimer = setInterval(() => { void cataloguePublisher.retry(); }, 30_000);
+    retryTimer.unref();
   })
   .catch((err) => {
     console.error("MongoDB error:", err.message);
